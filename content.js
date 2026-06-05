@@ -75,7 +75,13 @@ function showPanel(problem) {
     panel.innerHTML = `
         <h3>${problem.title}</h3>
         <p>${problem.description}</p>
+        <p style="color:#aaa;">Hint coming soon...</p>
     `;
 
+
+
+
+  
+    
     document.body.appendChild(panel);
 }
