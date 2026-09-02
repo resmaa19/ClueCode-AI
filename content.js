@@ -1,55 +1,49 @@
 console.log("ClueCode AI is running on LeetCode");
 
-function waitForProblem() {
-    const interval = setInterval(() => {
-        const title = document.querySelector('.text-title-large');
-
-        if (title) {
-            clearInterval(interval);
-            console.log("Problem found!");
-        }
-    }, 1000);
-}
-
+let hintLevel = 0;
 
 function getProblem() {
-    const description =
-        document.querySelector('[data-track-load="description_content"]')?.innerText || "";
+  const description =
+    document.querySelector('[data-track-load="description_content"]')?.innerText || "";
 
-    const title =
-        document.querySelector('.text-title-large a')?.innerText || "";
+  const title =
+    document.querySelector('.text-title-large a')?.innerText || "";
 
-    return { title, description };
+  return { title, description };
 }
-
 
 function handleButtonClick() {
-    const problem = getProblem();
-    showPanel(problem);
+  const problem = getProblem();
+  showPanel(problem);
 }
 
-
 const button = document.createElement("button");
-button.innerText = "𖠌 Clue";
+
+const img = document.createElement("img");
+img.src = chrome.runtime.getURL("assets/bufferingg.png");
+img.style.width = "20px";
+img.style.height = "20px";
+img.style.display = "block";
+
+button.appendChild(img);
 
 Object.assign(button.style, {
-    position: "fixed",
-    bottom: "20px",
-    right: "20px",
-    zIndex: "9999",
-    padding: "10px 15px",
-    background:"#FFB6C1",
-    color: "white",
-    border: "none",
-    borderRadius: "8px",
-    cursor: "pointer",
-    fontSize: "14px"
+  position: "fixed",
+  bottom: "20px",
+  right: "20px",
+  zIndex: "9999",
+  padding: "8px",
+  background: "#FFB6C1",
+  border: "none",
+  borderRadius: "8px",
+  cursor: "pointer",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center"
 });
 
 button.onclick = handleButtonClick;
-
 document.body.appendChild(button);
-
 
 function showPanel(problem) {
   const existing = document.querySelector("#cluecode-panel");
@@ -69,21 +63,26 @@ function showPanel(problem) {
     zIndex: "9999",
     borderRadius: "8px",
     fontFamily: "sans-serif",
-    fontSize: "13px"
+    fontSize: "13px",
+    boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
   });
 
   panel.innerHTML = `
     <h3 style="margin:0 0 10px">💡 ClueCode AI</h3>
-    <div id="cw-hint" style="color:#aaa; min-height:50px; line-height:1.6">Press "Get Hint" to start.</div>
-    <div id="cw-level" style="font-size:11px; color:#555; margin:8px 0">Hint 1 / 5</div>
-    <button id="cw-btn" style="width:100%; padding:8px; background:#4f46e5; color:white; border:none; border-radius:6px; cursor:pointer;">Get Hint</button>
+    <div id="cw-hint" style="color:#aaa; min-height:50px; line-height:1.6">
+      Press "Get Hint" to start.
+    </div>
+    <div id="cw-level" style="font-size:11px; color:#bbb; margin:8px 0">
+      Hint ${hintLevel + 1} / 5
+    </div>
+    <button id="cw-btn" style="width:100%; padding:8px; background:#4f46e5; color:white; border:none; border-radius:6px; cursor:pointer;">
+      Get Hint
+    </button>
   `;
 
   document.body.appendChild(panel);
   document.getElementById("cw-btn").addEventListener("click", getHint);
 }
-
-let hintLevel = 0;
 
 async function getHint() {
   const problem = getProblem();
@@ -91,9 +90,17 @@ async function getHint() {
   const levelEl = document.getElementById("cw-level");
   const btn = document.getElementById("cw-btn");
 
+  if (!hintEl || !levelEl || !btn) return;
+
   if (hintLevel >= 5) {
     hintEl.innerText = "No more hints!";
     btn.disabled = true;
+    btn.innerText = "No more hints";
+    return;
+  }
+
+  if (!problem.title && !problem.description) {
+    hintEl.innerText = "Could not detect the problem on the page.";
     return;
   }
 
@@ -107,30 +114,42 @@ async function getHint() {
       body: JSON.stringify({
         problem: `${problem.title}\n\n${problem.description}`,
         userCode: "",
-        hintLevel
-      })
+        hintLevel,
+      }),
     });
 
-    hintEl.innerText = "";
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      hintEl.innerText += decoder.decode(value);
+    const contentType = res.headers.get("content-type") || "";
+
+    if (!res.ok) {
+      if (contentType.includes("application/json")) {
+        const data = await res.json();
+        throw new Error(data.error || "Request failed");
+      }
+      throw new Error(`Request failed with status ${res.status}`);
     }
+
+    if (contentType.includes("application/json")) {
+      const data = await res.json();
+      hintEl.innerText = data.error || "Unknown error";
+      btn.disabled = false;
+      return;
+    }
+
+    const text = await res.text();
+    hintEl.innerText = text || "No hint generated.";
 
     hintLevel++;
     levelEl.innerText = `Hint ${Math.min(hintLevel + 1, 5)} / 5`;
-    if (hintLevel < 5) btn.disabled = false;
-    else btn.innerText = "No more hints";
 
-  } catch {
-    hintEl.innerText = "⚠️ Backend not running. Run: npm run dev";
+    if (hintLevel < 5) {
+      btn.disabled = false;
+    } else {
+      btn.innerText = "No more hints";
+      btn.disabled = true;
+    }
+  } catch (err) {
+    hintEl.innerText = err.message || "Backend not running. Run: npm run dev";
     btn.disabled = false;
   }
-}
 
-  
-    
-    document.body.appendChild(panel);
+}
